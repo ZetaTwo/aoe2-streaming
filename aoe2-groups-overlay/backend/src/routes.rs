@@ -32,7 +32,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     let cors = build_cors(&state.config.server.allowed_origins);
     Router::new()
         .route("/healthz", get(healthz))
-        .route("/tournaments/:slug", get(get_tournament))
+        .route("/tournaments/{slug}", get(get_tournament))
         .with_state(state)
         .layer(cors)
         .layer(

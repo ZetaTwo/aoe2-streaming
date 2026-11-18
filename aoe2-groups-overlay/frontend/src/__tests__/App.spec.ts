@@ -61,7 +61,7 @@ describe('App', () => {
   it('calls fetchTournament on mount when tournament param is present', async () => {
     vi.stubGlobal('location', { search: '?tournament=tcc2' })
     const store = useStandingsStore()
-    store.fetchTournament = vi.fn().mockResolvedValue(undefined)
+    store.fetchTournament = vi.fn<typeof store.fetchTournament>().mockResolvedValue(undefined)
 
     mount(App)
     expect(store.fetchTournament).toHaveBeenCalledWith('tcc2')
@@ -69,7 +69,7 @@ describe('App', () => {
 
   it('does not call fetchTournament when no tournament param is present', async () => {
     const store = useStandingsStore()
-    store.fetchTournament = vi.fn()
+    store.fetchTournament = vi.fn<typeof store.fetchTournament>()
 
     mount(App)
     expect(store.fetchTournament).not.toHaveBeenCalled()

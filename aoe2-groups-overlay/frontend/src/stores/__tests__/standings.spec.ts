@@ -11,7 +11,7 @@ describe('Standings Store', () => {
   it('fetches a tournament from the proxy and stores brackets', async () => {
     const store = useStandingsStore()
 
-    global.fetch = vi.fn().mockResolvedValue({
+    global.fetch = vi.fn<typeof fetch>().mockResolvedValue({
       ok: true,
       status: 200,
       json: () =>
@@ -37,7 +37,7 @@ describe('Standings Store', () => {
             },
           ],
         }),
-    })
+    } as Response)
 
     await store.fetchTournament('tcc2')
 
@@ -57,11 +57,11 @@ describe('Standings Store', () => {
     vi.stubEnv('VITE_STANDINGS_PROXY_URL', 'http://proxy.test/')
     const store = useStandingsStore()
 
-    global.fetch = vi.fn().mockResolvedValue({
+    global.fetch = vi.fn<typeof fetch>().mockResolvedValue({
       ok: true,
       status: 200,
       json: () => Promise.resolve({ brackets: [] }),
-    })
+    } as Response)
 
     await store.fetchTournament('ttlc2')
 
@@ -71,11 +71,11 @@ describe('Standings Store', () => {
   it('surfaces 404 as an unknown-tournament error', async () => {
     const store = useStandingsStore()
 
-    global.fetch = vi.fn().mockResolvedValue({
+    global.fetch = vi.fn<typeof fetch>().mockResolvedValue({
       ok: false,
       status: 404,
       statusText: 'Not Found',
-    })
+    } as Response)
 
     await store.fetchTournament('does-not-exist')
 
@@ -87,11 +87,11 @@ describe('Standings Store', () => {
   it('surfaces non-404 errors with the proxy status text', async () => {
     const store = useStandingsStore()
 
-    global.fetch = vi.fn().mockResolvedValue({
+    global.fetch = vi.fn<typeof fetch>().mockResolvedValue({
       ok: false,
       status: 502,
       statusText: 'Bad Gateway',
-    })
+    } as Response)
 
     await store.fetchTournament('tcc2')
 
