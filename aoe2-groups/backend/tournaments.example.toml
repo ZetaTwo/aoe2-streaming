@@ -1,0 +1,32 @@
+# Template for the tournaments.toml file consumed by the backend at startup.
+#
+# The deployed file lives in the infrastructure repo
+# (k8s/aoe2-groups/base/tournaments.toml) and is mounted from a ConfigMap.
+# For local development, copy that file (or this one) to ./tournaments.toml.
+#
+# - slug          the tournament's URL segment: /<slug>/<bracket>.
+# - name          display name on the index pages.
+# - brackets[]    matches a sheet tab; group_ranges are the A1 ranges within
+#                 that tab — one entry per group. Order determines Group A,
+#                 Group B, … Bracket names must be unique per tournament, and
+#                 "all" is reserved (the /<slug>/all overlay).
+#
+# A tournament with brackets also needs its sheet ID in sheet-ids.toml.
+
+[[tournaments]]
+slug = "ttlc2"
+name = "TTLC 2"
+
+[[tournaments.brackets]]
+name = "Obsidian"
+group_ranges = ["G4:P9", "V4:AE9"]
+
+[[tournaments.brackets]]
+name = "Titanium"
+group_ranges = ["G4:P9", "V4:AE9", "G23:P28"]
+
+# A placeholder: no brackets yet, so no sheet ID needed.
+[[tournaments]]
+slug = "upcoming"
+name = "Upcoming Cup"
+brackets = []

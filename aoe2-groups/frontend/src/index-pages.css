@@ -1,0 +1,71 @@
+/* Index pages only (tournament and bracket lists). The overlay itself keeps a
+   transparent background, so nothing here may target body or html. */
+.index-page {
+  /* Fills the viewport without touching body's margin, which the overlay's
+     placement in OBS depends on. */
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 2rem 1rem;
+  background-color: #111;
+  color: #e0e0e0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+.index-page > * {
+  max-width: 40rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.index-page h1 {
+  margin-top: 1rem;
+}
+
+.index-page a {
+  color: #8ab4f8;
+}
+
+.index-hint {
+  color: #aaa;
+}
+
+.index-back {
+  display: block;
+}
+
+.index-list {
+  list-style: none;
+  padding: 0;
+}
+
+.index-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid #333;
+  font-size: 1.1rem;
+}
+
+.index-item-all {
+  border-top: 1px solid #555;
+}
+
+.index-copy {
+  flex-shrink: 0;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background-color: #222;
+  color: #e0e0e0;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.index-copy:hover {
+  background-color: #333;
+}

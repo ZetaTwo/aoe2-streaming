@@ -4,6 +4,6 @@ default:
 
 # List outdated dependencies: crates, npm packages, then images, actions and toolchain pins (--all: list current ones too). Needs cargo-outdated.
 outdated *args:
-    -cd aoe2-groups-overlay/backend && cargo outdated --root-deps-only
-    -cd aoe2-groups-overlay/frontend && pnpm outdated
+    -cd aoe2-groups/backend && cargo outdated --root-deps-only
+    -cd aoe2-groups/frontend && pnpm outdated
     python3 scripts/outdated.py {{ args }}

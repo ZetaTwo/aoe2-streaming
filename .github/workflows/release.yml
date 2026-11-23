@@ -25,9 +25,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Promote :<sha> to the release tag
         run: |
-          for image in ghcr.io/zetatwo/aoe2-groups-proxy; do
+          for image in ghcr.io/zetatwo/aoe2-groups-backend ghcr.io/zetatwo/aoe2-groups-frontend; do
             docker buildx imagetools inspect "$image:$GITHUB_SHA" > /dev/null \
-              || { echo "::error::No $image:$GITHUB_SHA. Tag a commit on main that deploy-staging built." >&2; exit 1; }
+              || { echo "::error::No $image:$GITHUB_SHA. Tag a commit on main that deploy.yml built." >&2; exit 1; }
             docker buildx imagetools create --tag "$image:$GITHUB_REF_NAME" "$image:$GITHUB_SHA"
           done
       - uses: ZetaTwo/infrastructure/.github/actions/trigger-deploy@main

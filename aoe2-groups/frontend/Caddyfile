@@ -1,0 +1,13 @@
+# Serves the built SPA only. In the cluster, Traefik terminates TLS and routes
+# /api to the backend itself, so this is plain HTTP on :80 with no proxying.
+:80 {
+	root * /srv
+	encode zstd gzip
+
+	# Vite emits content-hashed filenames under /assets — safe to cache forever.
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+	# Every other path is a client-side route (/<tournament>/<bracket>).
+	try_files {path} /index.html
+	file_server
+}

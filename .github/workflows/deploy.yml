@@ -1,0 +1,138 @@
+name: deploy
+
+# Tests both aoe2-groups images on every push and PR. On main, builds and
+# pushes them, then triggers ZetaTwo/infrastructure's deploy, which rolls
+# staging (aoe2-groups.zetatwo.dev, behind the cluster's login gate) onto
+# the newest main-* tags. Production only updates on a vX.Y.Z tag push —
+# see release.yml.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'aoe2-groups/backend/**'
+      - 'aoe2-groups/frontend/**'
+      - '.github/workflows/deploy.yml'
+  pull_request:
+    paths:
+      - 'aoe2-groups/backend/**'
+      - 'aoe2-groups/frontend/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aoe2-groups/backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: aoe2-groups/backend -> target
+      - run: cargo test --locked
+
+  lint-backend:
+    runs-on: ubuntu-latest
+    # NOTE: deliberately NOT a dependency of `build` — fmt/clippy noise must
+    # not block a fix from shipping.
+    defaults:
+      run:
+        working-directory: aoe2-groups/backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: aoe2-groups/backend -> target
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --tests -- -D warnings
+
+  test-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aoe2-groups/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # Corepack provides the pnpm pinned in package.json, as in the Dockerfile.
+      - run: npm install -g corepack && corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:unit run
+      # vue-tsc type check + production build.
+      - run: pnpm build
+
+  build:
+    needs: [test-backend, test-frontend]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        component: [backend, frontend]
+    concurrency:
+      group: deploy-build-${{ matrix.component }}
+      cancel-in-progress: false
+    env:
+      IMAGE_NAME: ghcr.io/zetatwo/aoe2-groups-${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Commit time, not build time: re-running CI for an old commit must
+      # not make it the newest main-* tag.
+      - name: Resolve commit timestamp
+        id: commit
+        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: aoe2-groups/${{ matrix.component }}
+          push: true
+          # Keep a single-manifest image so `:<sha>` pinning stays simple
+          # (build-push-action defaults to OCI image-index with provenance).
+          provenance: false
+          # Immutable per-commit tags only, no floating :latest.
+          # release.yml promotes :<sha>; the infra deploy
+          # workflow pins staging to the newest main-<epoch>-<sha>.
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:main-${{ steps.commit.outputs.epoch }}-${{ github.sha }}
+          # The `buildcache` tag keeps the dependency layers (cargo-chef,
+          # pnpm install) across CI runs; prune old buildcache manually if
+          # GHCR storage ever becomes a concern.
+          cache-from: type=registry,ref=${{ env.IMAGE_NAME }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE_NAME }}:buildcache,mode=max
+
+  trigger-deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ZetaTwo/infrastructure/.github/actions/trigger-deploy@main
+        with:
+          client-id: ${{ secrets.DEPLOY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}

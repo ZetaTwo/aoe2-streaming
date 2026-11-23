@@ -1,5 +1,0 @@
-/target
-/config.toml
-/sheet-ids.toml
-/service-account.json
-*.hash
