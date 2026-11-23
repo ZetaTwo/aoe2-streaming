@@ -19,6 +19,9 @@ tournament Google Sheet is a Drive ACL action, done out-of-band.
 - **Rotate the runtime SA's key**: generate a new key
   (`gcloud iam service-accounts keys create ...`), vault-encrypt it into
   `infrastructure`'s `ansible/roles/aoe2_groups/files/{production,staging}/service-account.json`,
-  `make ansible-apply` there, then delete the old key
+  `make ansible-apply TAGS=aoe2_groups` there, restart the backends so they
+  read the new Secret (`k3s kubectl -n aoe2-groups rollout restart
+  deploy/aoe2-groups-backend`, and the same in `aoe2-groups-staging`), then
+  delete the old key
   (`gcloud iam service-accounts keys list/delete`) once the new one's
   confirmed working.

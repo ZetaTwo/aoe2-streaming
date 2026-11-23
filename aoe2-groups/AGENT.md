@@ -48,8 +48,9 @@ pnpm build-only     # prod build; confirms it compiles and tree-shakes cleanly
 
 `pnpm build-only` also matters for anything env-gated (like the mock data
 path): grep the built bundle to confirm dev-only code didn't leak into prod,
-e.g. `grep -c mockBrackets dist/assets/index-*.js` should be `0` since
-`.env.production` doesn't set `VITE_USE_MOCK_DATA`. Remove `dist/` after
+e.g. `grep -c mockBrackets dist/assets/index-*.js` should be `0`, since
+production builds don't load `.env.development` (the only file that sets
+`VITE_USE_MOCK_DATA`). Remove `dist/` after
 (it's gitignored, but don't leave build artifacts lying around).
 
 ### Visual verification for UI/CSS changes
