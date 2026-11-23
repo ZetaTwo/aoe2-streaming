@@ -7,11 +7,46 @@
 #                 Group B, …
 #
 # Google Sheets document IDs live in a separate sheet-ids.toml file, mounted
-# at runtime from Secret Manager (see terraform/secret.tf). Adding a new
-# tournament requires both an entry here *and* a matching slug = "<sheet_id>"
-# line under [sheet_ids] in that secret. The runtime service account must
+# at runtime from a k8s Secret (vaulted in the infrastructure repo, see
+# README.md). Adding a new tournament requires both an entry here *and* a
+# matching slug = "<sheet_id>" line under [sheet_ids] in that file. The runtime service account must
 # also be shared with each tournament's Google Sheet as Viewer.
 
+
+[[tournaments]]
+slug = "royal-tcc"
+
+[[tournaments.brackets]]
+name = "Emperor"
+group_ranges = ["G4:P9", "V4:AE9"]
+
+[[tournaments.brackets]]
+name = "King"
+group_ranges = ["G4:P9", "V4:AE9", "G23:P28"]
+
+[[tournaments.brackets]]
+name = "Duke"
+group_ranges = ["G4:P9", "V4:AE9", "G23:P28", "V23:AE28"]
+
+[[tournaments.brackets]]
+name = "Marquess"
+group_ranges = ["G4:P9", "V4:AE9", "G23:P28", "V23:AE28"]
+
+[[tournaments.brackets]]
+name = "Earl"
+group_ranges = ["G4:P9", "V4:AE9", "G23:P28", "V23:AE28"]
+
+[[tournaments.brackets]]
+name = "Viscount"
+group_ranges = ["G4:P9", "V4:AE9", "G23:P28", "V23:AE28"]
+
+[[tournaments.brackets]]
+name = "Baron"
+group_ranges = ["G4:P9", "V4:AE9"]
+
+[[tournaments.brackets]]
+name = "Peasant"
+group_ranges = ["G4:P9", "V4:AE9"]
 
 [[tournaments]]
 slug = "tcc3"
