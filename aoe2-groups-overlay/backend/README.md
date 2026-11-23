@@ -2,8 +2,8 @@
 
 Tiny Rust+Axum HTTP proxy that fetches tournament standings from Google
 Sheets on behalf of the [groups overlay](../frontend) frontend. Runs on
-Cloud Run, authenticates to Sheets as a service account, and lets the
-frontend drop its public API key.
+the k3s cluster managed by the `infrastructure` repo, authenticates to
+Sheets as a service account, and lets the frontend drop its public API key.
 
 ## API
 
@@ -45,9 +45,12 @@ Two files feed the proxy at startup:
   ranges. Checked into git, baked into the Docker image. Editing it
   requires a new image (CI rebuilds on push to `main`).
 - `sheet-ids.toml` — `[sheet_ids]` table mapping each slug to its Google
-  Sheets document ID. **Not in git.** In production it's held in Secret
-  Manager (secret `aoe2-groups-proxy-sheet-ids`) and mounted by Cloud Run
-  at `/etc/aoe2-groups-proxy/sheet-ids.toml`. Locally, copy
+  Sheets document ID. **Not in this repo.** The deployed copies are
+  ansible-vault-encrypted in the `infrastructure` repo at
+  `ansible/roles/aoe2_groups_proxy/files/{production,staging}/sheet-ids.toml`
+  (one per environment, kept identical), applied as the
+  `aoe2-groups-proxy-secrets` k8s Secret and mounted at
+  `/etc/aoe2-groups-proxy/sheet-ids.toml`. Locally, copy
   [sheet-ids.example.toml](sheet-ids.example.toml) and fill in real IDs.
 
 The split exists because the upstream tournament sheets are configured with
@@ -58,8 +61,18 @@ implicit access (the SA is added as Viewer separately, see
 
 Adding or editing a tournament:
 1. Edit `tournaments.toml` (slug + brackets); push to `main`.
-2. Edit your local `sheet-ids.toml`; push the new version to Secret Manager:
-   `gcloud secrets versions add aoe2-groups-proxy-sheet-ids --data-file=./sheet-ids.toml`.
+2. In the `infrastructure` repo, add `slug = "<sheet_id>"` to both vaulted
+   files, then commit and `make ansible-apply`:
+   ```sh
+   ansible-vault edit ansible/roles/aoe2_groups_proxy/files/production/sheet-ids.toml \
+     --vault-password-file ansible/.vault_pass
+   ansible-vault edit ansible/roles/aoe2_groups_proxy/files/staging/sheet-ids.toml \
+     --vault-password-file ansible/.vault_pass
+   ```
+   The proxy reads the file only at startup, so restart the deployments
+   afterwards if the image didn't change
+   (`kubectl -n aoe2-groups-proxy rollout restart deploy/aoe2-groups-proxy`,
+   same for `aoe2-groups-proxy-staging`).
 3. Share the sheet with the runtime SA as Viewer.
 
 Adding a *placeholder* tournament (e.g. before its sheet is ready) only
@@ -110,13 +123,13 @@ the project root.
 
 ## Deployment
 
-Pushed to `main` is enough — the
-[backend-deploy workflow](../../.github/workflows/backend-deploy.yml) builds
-the image, pushes `:${sha}` + `:latest` to Artifact Registry, and runs
-`gcloud run services update` to roll the new image into the existing
-service. The Cloud Run service itself (and all surrounding IAM) is managed
-by Terraform — see [../terraform/README.md](../terraform/README.md) for the
-one-time bootstrap.
+The [backend-deploy workflow](../../.github/workflows/backend-deploy.yml)
+builds the image, pushes it to GHCR and triggers the `infrastructure`
+repo's deploy, which rolls it out via Flux. Every push to `main` deploys to
+staging; production only updates on a `vX.Y.Z` tag push (see
+[release.yml](../../.github/workflows/release.yml)). The k8s manifests live
+in `infrastructure`'s `k8s/aoe2-groups-proxy/`; the runtime service account
+is managed by Terraform here — see [../terraform/README.md](../terraform/README.md).
 
 ## Environment variables
 
@@ -124,13 +137,13 @@ Read at startup:
 
 | Var | Purpose | Default |
 |---|---|---|
-| `PORT` | TCP port to listen on (Cloud Run injects this). | `8080` |
+| `PORT` | TCP port to listen on. | `8080` |
 | `ALLOWED_ORIGINS` | Comma-separated CORS origins. Empty → `*`. | empty |
 | `RUST_LOG` | Tracing env filter. | `info` |
 | `TOURNAMENTS_PATH` | Path to tournaments.toml. | `tournaments.toml` |
-| `SHEET_IDS_PATH` | Path to sheet-ids.toml (mounted from Secret Manager in prod). | `/etc/aoe2-groups-proxy/sheet-ids.toml` |
+| `SHEET_IDS_PATH` | Path to sheet-ids.toml (mounted from the k8s Secret in prod). | `/etc/aoe2-groups-proxy/sheet-ids.toml` |
 | `CONFIG_PATH` | Optional extra TOML config file. | `config.toml` (skipped if missing) |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Service-account key path. Unused on Cloud Run (metadata server takes over). | unset |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Service-account key path (mounted from the k8s Secret in prod). | unset |
 
 The optional `config.toml` accepts a `[server]` section to override the
 above without setting env vars:

@@ -1,8 +1,8 @@
 # Template for the sheet-ids.toml file consumed by the proxy at startup.
 #
-# In production this file is held in GCP Secret Manager (secret
-# `aoe2-groups-proxy-sheet-ids`) and mounted by Cloud Run at
-# `/etc/aoe2-groups-proxy/sheet-ids.toml` — see terraform/secret.tf.
+# In production this file is ansible-vault-encrypted in the infrastructure
+# repo (ansible/roles/aoe2_groups_proxy/files/{production,staging}/) and
+# mounted from a k8s Secret at `/etc/aoe2-groups-proxy/sheet-ids.toml`.
 #
 # For local development, copy this file to `./sheet-ids.toml`, fill in the
 # real document IDs, and run:
@@ -13,13 +13,8 @@
 # tournaments.toml. Tournaments whose brackets array is empty (placeholders)
 # don't need an entry.
 #
-# Updating the production secret:
-#
-#     gcloud secrets versions add aoe2-groups-proxy-sheet-ids \
-#         --project=aoe2-streaming --data-file=./sheet-ids.toml
-#
-# A new Cloud Run revision will pick up the new version on the next CI
-# image push (the mount resolves `latest` per revision).
+# Updating the deployed copies: see "Adding or editing a tournament" in
+# README.md.
 
 [sheet_ids]
 ttlc2               = "REDACTED-TTLC2"

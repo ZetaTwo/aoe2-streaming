@@ -18,7 +18,7 @@ tournament Google Sheet is a Drive ACL action, done out-of-band.
   Open the sheet, click **Share**, add `$RUNTIME_SA` as Viewer.
 - **Rotate the runtime SA's key**: generate a new key
   (`gcloud iam service-accounts keys create ...`), vault-encrypt it into
-  `infrastructure`'s `ansible/roles/aoe2-groups-proxy/files/service-account.json`,
+  `infrastructure`'s `ansible/roles/aoe2_groups_proxy/files/{production,staging}/service-account.json`,
   `make ansible-apply` there, then delete the old key
   (`gcloud iam service-accounts keys list/delete`) once the new one's
   confirmed working.

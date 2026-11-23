@@ -86,7 +86,7 @@ impl Config {
                 )
             })?;
 
-        // sheet-ids.toml lives outside the image (Secret Manager mount in prod,
+        // sheet-ids.toml lives outside the image (k8s Secret mount in prod,
         // gitignored local file in dev). Missing / empty file is allowed at this
         // stage — `validate` enforces presence per-slug for tournaments that
         // have brackets configured.
@@ -164,7 +164,6 @@ fn validate(raw: RawConfig, sheet_ids: HashMap<String, String>) -> Result<Config
         .server
         .bind_addr
         .unwrap_or_else(|| "0.0.0.0".to_string());
-    // Cloud Run injects PORT into the container env.
     let port = raw
         .server
         .port
