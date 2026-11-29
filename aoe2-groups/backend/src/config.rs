@@ -19,12 +19,14 @@ struct RawConfig {
 }
 
 #[derive(Debug, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct RawServer {
     bind_addr: Option<String>,
     port: Option<u16>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawTournament {
     slug: String,
     name: String,
@@ -35,12 +37,14 @@ struct RawTournament {
 /// Wire format of the sheet-ids secret file:
 /// `[sheet_ids]\n<slug> = "<sheet_id>"\n…`
 #[derive(Debug, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct RawSheetIds {
     #[serde(default)]
     sheet_ids: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Bracket {
     pub name: String,
     pub group_ranges: Vec<String>,
@@ -91,10 +95,12 @@ impl Config {
         sheet_ids_path: &Path,
     ) -> Result<Self> {
         // tournaments.toml is required (a ConfigMap mount in prod); config.toml is
-        // optional (used for local dev overrides).
-        let mut fig = Figment::new().merge(Toml::file(tournaments_path));
+        // optional (used for local dev overrides). `file_exact` because
+        // `Toml::file` treats a missing file as empty and searches parent
+        // directories for relative paths.
+        let mut fig = Figment::new().merge(Toml::file_exact(tournaments_path));
         if config_path.exists() {
-            fig = fig.merge(Toml::file(config_path));
+            fig = fig.merge(Toml::file_exact(config_path));
         }
         let raw: RawConfig = fig
             .merge(Env::prefixed("AOE2_GROUPS_").split("__"))
@@ -126,7 +132,7 @@ fn load_sheet_ids(path: &Path) -> Result<HashMap<String, String>> {
         return Ok(HashMap::new());
     }
     let raw: RawSheetIds = Figment::new()
-        .merge(Toml::file(path))
+        .merge(Toml::file_exact(path))
         .extract()
         .with_context(|| format!("loading sheet-ids from {}", path.display()))?;
     Ok(raw.sheet_ids)
@@ -203,11 +209,14 @@ fn validate(raw: RawConfig, sheet_ids: HashMap<String, String>) -> Result<Config
         .server
         .bind_addr
         .unwrap_or_else(|| "0.0.0.0".to_string());
-    let port = raw
-        .server
-        .port
-        .or_else(|| std::env::var("PORT").ok().and_then(|s| s.parse().ok()))
-        .unwrap_or(8080);
+    let port = match raw.server.port {
+        Some(port) => port,
+        None => match std::env::var("PORT") {
+            Ok(s) => s.parse().with_context(|| format!("invalid PORT '{s}'"))?,
+            Err(std::env::VarError::NotPresent) => 8080,
+            Err(e) => return Err(e).context("reading PORT"),
+        },
+    };
     Ok(Config {
         server: ServerConfig { bind_addr, port },
         tournaments,
@@ -398,13 +407,13 @@ brackets = []
         Jail::expect_with(|jail| {
             jail.create_file("tournaments.toml", tournaments_toml)?;
             jail.create_file("sheet-ids.toml", "[sheet_ids]\nx = \"sid\"\n")?;
-            out = Config::load(
+            let err = Config::load(
                 Path::new("nope.toml"),
                 Path::new("tournaments.toml"),
                 Path::new("sheet-ids.toml"),
             )
-            .unwrap_err()
-            .to_string();
+            .unwrap_err();
+            out = format!("{err:#}");
             Ok(())
         });
         out
@@ -435,6 +444,45 @@ name = "A"
             assert_eq!(slugs, ["b", "a"]);
             Ok(())
         });
+    }
+
+    #[test]
+    fn rejects_missing_tournaments_file() {
+        Jail::expect_with(|jail| {
+            jail.create_file("sheet-ids.toml", "[sheet_ids]\n")?;
+            let err = Config::load(
+                Path::new("nope.toml"),
+                Path::new("missing-tournaments.toml"),
+                Path::new("sheet-ids.toml"),
+            )
+            .unwrap_err();
+            let err = format!("{err:#}");
+            assert!(err.contains("missing-tournaments.toml"), "{err}");
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn rejects_invalid_port_env() {
+        Jail::expect_with(|jail| {
+            jail.set_env("PORT", "80a");
+            jail.create_file("tournaments.toml", "")?;
+            let err = Config::load(
+                Path::new("nope.toml"),
+                Path::new("tournaments.toml"),
+                Path::new("nope.toml"),
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(err.contains("invalid PORT"), "{err}");
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn rejects_unknown_tournament_keys() {
+        let err = load_error("[[tournaments]]\nslug = \"x\"\nname = \"X\"\nbracket = []\n");
+        assert!(err.contains("unknown field: found `bracket`"), "{err}");
     }
 
     #[test]
