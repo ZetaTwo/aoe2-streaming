@@ -151,7 +151,8 @@ Read at startup:
 
 | Var | Purpose | Default |
 |---|---|---|
-| `PORT` | TCP port to listen on. | `8080` |
+| `AOE2_GROUPS_SERVER__PORT` | TCP port to listen on (overrides `[server] port`). | `8080` |
+| `AOE2_GROUPS_SERVER__BIND_ADDR` | Address to listen on (overrides `[server] bind_addr`). | `0.0.0.0` |
 | `RUST_LOG` | Tracing env filter. | `info` |
 | `TOURNAMENTS_PATH` | Path to tournaments.toml (mounted from a ConfigMap in prod). | `tournaments.toml` |
 | `SHEET_IDS_PATH` | Path to sheet-ids.toml (mounted from the k8s Secret in prod). | `sheet-ids.toml` |

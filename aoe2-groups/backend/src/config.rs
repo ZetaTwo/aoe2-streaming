@@ -1,5 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
+    fmt,
     path::Path,
 };
 
@@ -40,7 +41,33 @@ struct RawTournament {
 #[serde(deny_unknown_fields)]
 struct RawSheetIds {
     #[serde(default)]
-    sheet_ids: HashMap<String, String>,
+    sheet_ids: HashMap<String, SheetId>,
+}
+
+/// A Google Sheets spreadsheet ID. It grants edit access to the sheet, so
+/// `Debug` redacts it and there is no `Display`; only the Sheets client
+/// reads it, through [`SheetId::as_str`].
+#[derive(Clone, Deserialize)]
+#[serde(transparent)]
+pub struct SheetId(String);
+
+impl SheetId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SheetId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SheetId(<redacted>)")
+    }
+}
+
+#[cfg(test)]
+impl From<&str> for SheetId {
+    fn from(id: &str) -> Self {
+        Self(id.to_string())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -62,7 +89,8 @@ pub struct Tournament {
     pub slug: String,
     /// Display name, shown on the frontend's index pages.
     pub name: String,
-    pub sheet_id: String,
+    /// `None` only for placeholder tournaments, which have no brackets.
+    pub sheet_id: Option<SheetId>,
     pub brackets: Vec<Bracket>,
 }
 
@@ -89,9 +117,7 @@ impl Config {
     pub fn tournament(&self, slug: &str) -> Option<&Tournament> {
         self.tournaments.iter().find(|t| t.slug == slug)
     }
-}
 
-impl Config {
     pub fn load(
         config_path: &Path,
         tournaments_path: &Path,
@@ -122,11 +148,14 @@ impl Config {
         // have brackets configured.
         let sheet_ids = load_sheet_ids(sheet_ids_path)?;
 
-        validate(raw, &sheet_ids)
+        Ok(Config {
+            server: server_config(raw.server),
+            tournaments: validate(raw.tournaments, &sheet_ids)?,
+        })
     }
 }
 
-fn load_sheet_ids(path: &Path) -> Result<HashMap<String, String>> {
+fn load_sheet_ids(path: &Path) -> Result<HashMap<String, SheetId>> {
     if !path.exists() {
         tracing::warn!(
             path = %path.display(),
@@ -134,19 +163,36 @@ fn load_sheet_ids(path: &Path) -> Result<HashMap<String, String>> {
         );
         return Ok(HashMap::new());
     }
+    // The figment error is dropped: a TOML syntax error quotes the offending
+    // source line, which would put a sheet ID in the logs.
     let raw: RawSheetIds = Figment::new()
         .merge(Toml::file_exact(path))
         .extract()
-        .with_context(|| format!("loading sheet-ids from {}", path.display()))?;
+        .map_err(|_| {
+            anyhow!(
+                "sheet-ids file {} is not valid; expected `[sheet_ids]` with `<slug> = \"<sheet_id>\"` entries",
+                path.display()
+            )
+        })?;
     Ok(raw.sheet_ids)
 }
 
-fn validate(raw: RawConfig, sheet_ids: &HashMap<String, String>) -> Result<Config> {
-    let mut tournaments = Vec::with_capacity(raw.tournaments.len());
+fn server_config(raw: RawServer) -> ServerConfig {
+    ServerConfig {
+        bind_addr: raw.bind_addr.unwrap_or_else(|| "0.0.0.0".to_string()),
+        port: raw.port.unwrap_or(8080),
+    }
+}
+
+fn validate(
+    raw: Vec<RawTournament>,
+    sheet_ids: &HashMap<String, SheetId>,
+) -> Result<Vec<Tournament>> {
+    let mut tournaments = Vec::with_capacity(raw.len());
     let mut slugs = HashSet::new();
     let mut missing_ids = Vec::new();
 
-    for t in raw.tournaments {
+    for t in raw {
         if t.slug.is_empty() {
             return Err(anyhow!("tournament has empty slug"));
         }
@@ -188,17 +234,13 @@ fn validate(raw: RawConfig, sheet_ids: &HashMap<String, String>) -> Result<Confi
 
         // Tournaments with no brackets are placeholders — they short-circuit
         // to an empty response in the handler and don't need a sheet ID.
-        let sheet_id = if t.brackets.is_empty() {
-            sheet_ids.get(&t.slug).cloned().unwrap_or_default()
-        } else {
-            match sheet_ids.get(&t.slug) {
-                Some(id) if !id.trim().is_empty() => id.clone(),
-                _ => {
-                    missing_ids.push(t.slug.clone());
-                    String::new()
-                }
-            }
-        };
+        let sheet_id = sheet_ids
+            .get(&t.slug)
+            .filter(|id| !id.as_str().trim().is_empty())
+            .cloned();
+        if sheet_id.is_none() && !t.brackets.is_empty() {
+            missing_ids.push(t.slug.clone());
+        }
 
         tournaments.push(Tournament {
             slug: t.slug,
@@ -214,27 +256,14 @@ fn validate(raw: RawConfig, sheet_ids: &HashMap<String, String>) -> Result<Confi
             missing_ids.join(", ")
         ));
     }
-
-    let bind_addr = raw
-        .server
-        .bind_addr
-        .unwrap_or_else(|| "0.0.0.0".to_string());
-    let port = match raw.server.port {
-        Some(port) => port,
-        None => match std::env::var("PORT") {
-            Ok(s) => s.parse().with_context(|| format!("invalid PORT '{s}'"))?,
-            Err(std::env::VarError::NotPresent) => 8080,
-            Err(e) => return Err(e).context("reading PORT"),
-        },
-    };
-    Ok(Config {
-        server: ServerConfig { bind_addr, port },
-        tournaments,
-    })
+    Ok(tournaments)
 }
 
 #[cfg(test)]
-#[allow(clippy::result_large_err)] // figment::Error is large; Jail's closure can't avoid it.
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Error is large; Jail's closure can't avoid it"
+)]
 mod tests {
     use super::*;
     use figment::Jail;
@@ -274,7 +303,7 @@ ttlc2 = "sheet-123"
             assert_eq!(cfg.tournaments.len(), 1);
             let t = cfg.tournament("ttlc2").unwrap();
             assert_eq!(t.name, "TTLC 2");
-            assert_eq!(t.sheet_id, "sheet-123");
+            assert_eq!(t.sheet_id.as_ref().map(SheetId::as_str), Some("sheet-123"));
             assert_eq!(t.brackets.len(), 2);
             assert_eq!(t.brackets[0].name, "Obsidian");
             assert_eq!(t.brackets[1].group_ranges.len(), 3);
@@ -330,8 +359,34 @@ brackets = []
             )
             .map_err(|e| e.to_string())?;
             let t = cfg.tournament("spec2-nomad").unwrap();
-            assert_eq!(t.sheet_id, "");
+            assert!(t.sheet_id.is_none());
             assert!(t.brackets.is_empty());
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn sheet_id_debug_is_redacted() {
+        assert_eq!(
+            format!("{:?}", SheetId::from("secret-id")),
+            "SheetId(<redacted>)"
+        );
+    }
+
+    #[test]
+    fn malformed_sheet_ids_error_does_not_quote_the_file() {
+        Jail::expect_with(|jail| {
+            jail.create_file("tournaments.toml", "")?;
+            jail.create_file("sheet-ids.toml", "[sheet_ids]\nx = \"secret-id\n")?;
+            let err = Config::load(
+                Path::new("nope.toml"),
+                Path::new("tournaments.toml"),
+                Path::new("sheet-ids.toml"),
+            )
+            .unwrap_err();
+            let err = format!("{err:#}");
+            assert!(err.contains("sheet-ids file"), "{err}");
+            assert!(!err.contains("secret-id"), "{err}");
             Ok(())
         });
     }
@@ -473,18 +528,17 @@ name = "A"
     }
 
     #[test]
-    fn rejects_invalid_port_env() {
+    fn server_port_comes_from_prefixed_env() {
         Jail::expect_with(|jail| {
-            jail.set_env("PORT", "80a");
+            jail.set_env("AOE2_GROUPS_SERVER__PORT", "9090");
             jail.create_file("tournaments.toml", "")?;
-            let err = Config::load(
+            let cfg = Config::load(
                 Path::new("nope.toml"),
                 Path::new("tournaments.toml"),
                 Path::new("nope.toml"),
             )
-            .unwrap_err()
-            .to_string();
-            assert!(err.contains("invalid PORT"), "{err}");
+            .map_err(|e| e.to_string())?;
+            assert_eq!(cfg.server.port, 9090);
             Ok(())
         });
     }

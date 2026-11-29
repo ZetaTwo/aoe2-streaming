@@ -28,7 +28,6 @@ hyper-util = { version = "0.1", features = ["client-legacy", "http1"] }
 # Direct dep so main() can pin the rustls CryptoProvider (ring) — graph may
 # leave the process default ambiguous otherwise.
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-url = "2"
 
 [dev-dependencies]
 pretty_assertions = "1"

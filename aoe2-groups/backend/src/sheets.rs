@@ -8,11 +8,11 @@ use yup_oauth2::{
     hyper_rustls::HttpsConnector,
 };
 
-use crate::parse::BatchGetResponse;
+use crate::{config::SheetId, parse::BatchGetResponse};
 
 const SCOPES: &[&str] = &["https://www.googleapis.com/auth/spreadsheets.readonly"];
 
-/// Limits the Sheets API request from connect to end of body, so a stalled
+/// Limits a whole `batch_get`, token refresh included, so a stalled
 /// upstream fails as a 502 instead of holding the request open.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -41,13 +41,31 @@ impl SheetsClient {
                 .context("building service-account authenticator")?,
         };
         let http = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
             .build()
             .context("building reqwest client")?;
         Ok(Self { auth, http })
     }
 
-    pub async fn batch_get(&self, sheet_id: &str, ranges: &[String]) -> Result<BatchGetResponse> {
+    pub async fn batch_get(
+        &self,
+        sheet_id: &SheetId,
+        ranges: &[String],
+    ) -> Result<BatchGetResponse> {
+        tokio::time::timeout(REQUEST_TIMEOUT, self.batch_get_untimed(sheet_id, ranges))
+            .await
+            .map_err(|_| {
+                anyhow!(
+                    "Sheets request timed out after {}s",
+                    REQUEST_TIMEOUT.as_secs()
+                )
+            })?
+    }
+
+    async fn batch_get_untimed(
+        &self,
+        sheet_id: &SheetId,
+        ranges: &[String],
+    ) -> Result<BatchGetResponse> {
         tracing::debug!(range_count = ranges.len(), "fetching sheet values");
         let token = self
             .auth
@@ -58,8 +76,10 @@ impl SheetsClient {
             .token()
             .ok_or_else(|| anyhow!("ADC returned an empty access token"))?;
 
-        let url =
-            format!("https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values:batchGet");
+        let url = format!(
+            "https://sheets.googleapis.com/v4/spreadsheets/{}/values:batchGet",
+            sheet_id.as_str()
+        );
         let query: Vec<(&str, &str)> = ranges.iter().map(|r| ("ranges", r.as_str())).collect();
 
         let resp = self
@@ -75,7 +95,10 @@ impl SheetsClient {
 
         let status = resp.status();
         if !status.is_success() {
-            let body = resp.text().await.unwrap_or_default();
+            let body = resp
+                .text()
+                .await
+                .unwrap_or_else(|e| format!("<body unreadable: {}>", e.without_url()));
             return Err(anyhow!(
                 "Sheets API returned {}: {}",
                 status,

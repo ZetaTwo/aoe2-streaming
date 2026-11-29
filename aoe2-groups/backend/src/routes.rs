@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use anyhow::anyhow;
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -134,14 +135,28 @@ async fn fetch_ranges(
         return Ok(Vec::new());
     }
 
+    let upstream = |source| AppError::Upstream {
+        tournament: tournament.slug.clone(),
+        source,
+    };
+    // Config validation requires a sheet_id for any tournament with brackets.
+    let sheet_id = tournament
+        .sheet_id
+        .as_ref()
+        .ok_or_else(|| upstream(anyhow!("no sheet_id configured")))?;
     let response = state
         .sheets
-        .batch_get(&tournament.sheet_id, &ranges)
+        .batch_get(sheet_id, &ranges)
         .await
-        .map_err(|source| AppError::Upstream {
-            tournament: tournament.slug.clone(),
-            source,
-        })?;
+        .map_err(upstream)?;
+    // The parsers match value ranges to groups by position.
+    if response.value_ranges.len() != ranges.len() {
+        return Err(upstream(anyhow!(
+            "Sheets returned {} value ranges for {} requested",
+            response.value_ranges.len(),
+            ranges.len()
+        )));
+    }
     Ok(response.value_ranges)
 }
 
@@ -172,7 +187,7 @@ mod tests {
                 Tournament {
                     slug: "real".into(),
                     name: "Real".into(),
-                    sheet_id: "unused".into(),
+                    sheet_id: Some("unused".into()),
                     brackets: vec![Bracket {
                         name: "Pikemen".into(),
                         group_ranges: vec!["G4:P9".into()],
@@ -181,7 +196,7 @@ mod tests {
                 Tournament {
                     slug: "placeholder".into(),
                     name: "Placeholder".into(),
-                    sheet_id: String::new(),
+                    sheet_id: None,
                     brackets: vec![],
                 },
             ],
