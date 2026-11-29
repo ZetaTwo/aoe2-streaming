@@ -13,7 +13,7 @@ use crate::{
     config::{Bracket, Config, Tournament},
     error::AppError,
     parse::{parse_brackets, BracketStanding},
-    sheets::SheetsClient,
+    sheets::{a1_range, SheetsClient},
 };
 
 pub struct AppState {
@@ -123,11 +123,7 @@ async fn fetch_brackets(
 ) -> Result<Vec<BracketStanding>, AppError> {
     let ranges: Vec<String> = brackets
         .iter()
-        .flat_map(|b| {
-            b.group_ranges
-                .iter()
-                .map(move |r| format!("'{}'!{}", b.name, r))
-        })
+        .flat_map(|b| b.group_ranges.iter().map(move |r| a1_range(&b.name, r)))
         .collect();
 
     // Placeholder tournaments (no brackets yet) have nothing to fetch, and

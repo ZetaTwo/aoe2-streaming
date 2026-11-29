@@ -10,6 +10,12 @@ use crate::parse::BatchGetResponse;
 
 const SCOPES: &[&str] = &["https://www.googleapis.com/auth/spreadsheets.readonly"];
 
+/// A1 notation for `range` on the tab named `sheet`. The name is always
+/// quoted, which requires doubling any `'` in it.
+pub fn a1_range(sheet: &str, range: &str) -> String {
+    format!("'{}'!{range}", sheet.replace('\'', "''"))
+}
+
 pub struct SheetsClient {
     auth: Authenticator<HttpsConnector<HttpConnector>>,
     http: reqwest::Client,
@@ -79,5 +85,16 @@ impl SheetsClient {
             "fetched sheet values"
         );
         Ok(body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a1_range_quotes_sheet_name() {
+        assert_eq!(a1_range("Pikemen", "G4:P9"), "'Pikemen'!G4:P9");
+        assert_eq!(a1_range("King's Cup", "G4:P9"), "'King''s Cup'!G4:P9");
     }
 }
