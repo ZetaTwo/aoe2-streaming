@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use tokio::net::TcpListener;
 use tracing_subscriber::{EnvFilter, fmt, prelude::*, registry};
 
@@ -18,7 +18,7 @@ async fn main() -> Result<()> {
     // through transitive deps. Pin one before any TLS handshake happens.
     rustls::crypto::ring::default_provider()
         .install_default()
-        .expect("install rustls ring CryptoProvider");
+        .map_err(|_| anyhow!("a rustls CryptoProvider was already installed"))?;
 
     registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
@@ -74,21 +74,25 @@ fn env_path(var: &str, default: &str) -> PathBuf {
 }
 
 async fn shutdown_signal() {
-    use tokio::signal;
-    let ctrl_c = async {
-        signal::ctrl_c().await.expect("install ctrl-c handler");
+    use tokio::signal::{
+        ctrl_c,
+        unix::{SignalKind, signal},
     };
-    #[cfg(unix)]
-    let terminate = async {
-        signal::unix::signal(signal::unix::SignalKind::terminate())
-            .expect("install SIGTERM handler")
-            .recv()
-            .await;
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-    tokio::select! {
-        () = ctrl_c => tracing::info!("received SIGINT, shutting down"),
-        () = terminate => tracing::info!("received SIGTERM, shutting down"),
+    match signal(SignalKind::terminate()) {
+        // A failed Ctrl-C listener disables its branch instead of shutting down.
+        Ok(mut sigterm) => tokio::select! {
+            _ = sigterm.recv() => tracing::info!("received SIGTERM, shutting down"),
+            Ok(()) = ctrl_c() => tracing::info!("received SIGINT, shutting down"),
+        },
+        Err(e) => {
+            tracing::warn!(error = %e, "can't listen for SIGTERM; only Ctrl-C shuts down");
+            match ctrl_c().await {
+                Ok(()) => tracing::info!("received SIGINT, shutting down"),
+                Err(e) => {
+                    tracing::error!(error = %e, "can't listen for Ctrl-C either; no signal shuts down");
+                    std::future::pending::<()>().await;
+                }
+            }
+        }
     }
 }

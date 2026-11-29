@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Bracket, MAX_GROUPS};
+use crate::config::Bracket;
 
 #[derive(Debug, Deserialize)]
 pub struct BatchGetResponse {
@@ -41,36 +41,36 @@ pub struct BracketStanding {
 /// ranges of the first bracket, then those of the second, and so on.
 /// Returns one standing per bracket.
 pub fn parse_brackets(brackets: &[Bracket], value_ranges: &[ValueRange]) -> Vec<BracketStanding> {
-    let mut out = Vec::with_capacity(brackets.len());
-    let mut range_idx = 0usize;
-    for bracket in brackets {
-        let mut groups = Vec::new();
-        // Config validation caps group_ranges at MAX_GROUPS, so this never
-        // runs out of letters.
-        let mut letters = ('A'..).take(MAX_GROUPS);
-        for _ in &bracket.group_ranges {
-            if range_idx >= value_ranges.len() {
-                break;
-            }
-            let vr = &value_ranges[range_idx];
-            range_idx += 1;
-            // Empty ranges are skipped without advancing the group letter,
-            // matching the existing frontend behaviour.
-            if vr.values.is_empty() {
-                continue;
-            }
-            let letter = letters.next().expect("at most MAX_GROUPS group ranges");
-            groups.push(GroupStanding {
-                name: format!("Group {letter}"),
-                players: parse_group(&vr.values),
-            });
-        }
-        out.push(BracketStanding {
-            name: bracket.name.clone(),
-            groups,
-        });
+    let mut rest = value_ranges;
+    brackets
+        .iter()
+        .map(|bracket| {
+            let (ranges, tail) = rest.split_at(bracket.group_ranges.len().min(rest.len()));
+            rest = tail;
+            parse_bracket(bracket, ranges)
+        })
+        .collect()
+}
+
+/// Parses `value_ranges` as the group ranges of `bracket`.
+pub fn parse_bracket(bracket: &Bracket, value_ranges: &[ValueRange]) -> BracketStanding {
+    // Empty ranges are skipped without advancing the group letter, matching
+    // the existing frontend behaviour. Config validation caps group_ranges
+    // at MAX_GROUPS (26), so the letters never run out.
+    let groups = value_ranges
+        .iter()
+        .take(bracket.group_ranges.len())
+        .filter(|vr| !vr.values.is_empty())
+        .zip('A'..='Z')
+        .map(|(vr, letter)| GroupStanding {
+            name: format!("Group {letter}"),
+            players: parse_group(&vr.values),
+        })
+        .collect();
+    BracketStanding {
+        name: bracket.name.clone(),
+        groups,
     }
-    out
 }
 
 fn parse_group(rows: &[Vec<serde_json::Value>]) -> Vec<PlayerStanding> {

@@ -12,7 +12,7 @@ use tracing::Level;
 use crate::{
     config::{Bracket, Config, Tournament},
     error::AppError,
-    parse::{BracketStanding, parse_brackets},
+    parse::{BracketStanding, ValueRange, parse_bracket, parse_brackets},
     sheets::{SheetsClient, a1_range},
 };
 
@@ -87,8 +87,10 @@ async fn get_tournament(
     Path(slug): Path<String>,
 ) -> Result<Json<TournamentResponse>, AppError> {
     let tournament = find_tournament(&state, &slug)?;
-    let brackets = fetch_brackets(&state, tournament, &tournament.brackets).await?;
-    Ok(Json(TournamentResponse { brackets }))
+    let ranges = fetch_ranges(&state, tournament, &tournament.brackets).await?;
+    Ok(Json(TournamentResponse {
+        brackets: parse_brackets(&tournament.brackets, &ranges),
+    }))
 }
 
 /// Fetches only this bracket's ranges, so a single-bracket overlay doesn't
@@ -104,12 +106,8 @@ async fn get_bracket(
             tournament: slug.clone(),
             bracket: bracket.clone(),
         })?;
-    let standing = fetch_brackets(&state, tournament, std::slice::from_ref(config))
-        .await?
-        .into_iter()
-        .next()
-        .expect("parse_brackets returns one standing per bracket");
-    Ok(Json(standing))
+    let ranges = fetch_ranges(&state, tournament, std::slice::from_ref(config)).await?;
+    Ok(Json(parse_bracket(config, &ranges)))
 }
 
 fn find_tournament<'a>(state: &'a AppState, slug: &str) -> Result<&'a Tournament, AppError> {
@@ -119,11 +117,12 @@ fn find_tournament<'a>(state: &'a AppState, slug: &str) -> Result<&'a Tournament
         .ok_or_else(|| AppError::UnknownTournament(slug.to_string()))
 }
 
-async fn fetch_brackets(
+/// Fetches the group ranges of `brackets`, in order.
+async fn fetch_ranges(
     state: &AppState,
     tournament: &Tournament,
     brackets: &[Bracket],
-) -> Result<Vec<BracketStanding>, AppError> {
+) -> Result<Vec<ValueRange>, AppError> {
     let ranges: Vec<String> = brackets
         .iter()
         .flat_map(|b| b.group_ranges.iter().map(move |r| a1_range(&b.name, r)))
@@ -132,7 +131,7 @@ async fn fetch_brackets(
     // Placeholder tournaments (no brackets yet) have nothing to fetch, and
     // may not have a sheet_id yet.
     if ranges.is_empty() {
-        return Ok(parse_brackets(brackets, &[]));
+        return Ok(Vec::new());
     }
 
     let response = state
@@ -143,7 +142,7 @@ async fn fetch_brackets(
             tournament: tournament.slug.clone(),
             source,
         })?;
-    Ok(parse_brackets(brackets, &response.value_ranges))
+    Ok(response.value_ranges)
 }
 
 #[cfg(test)]
