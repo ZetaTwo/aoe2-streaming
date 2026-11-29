@@ -6,7 +6,8 @@ use axum::{
 use serde_json::json;
 
 // The Display text is returned to the client, so it must not include the
-// sheet_id or the upstream cause (reqwest errors embed the request URL).
+// upstream cause. Nothing here carries the sheet_id: it grants edit access to
+// the sheet, and ERROR fields are forwarded to Discord.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     #[error("tournament '{0}' not found")]
@@ -16,7 +17,6 @@ pub enum AppError {
     #[error("upstream Sheets error for tournament '{tournament}'")]
     Upstream {
         tournament: String,
-        sheet_id: String,
         source: anyhow::Error,
     },
 }
@@ -24,27 +24,22 @@ pub enum AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let message = self.to_string();
-        let (status, tournament, sheet_id, cause) = match &self {
-            AppError::UnknownTournament(slug) => (StatusCode::NOT_FOUND, slug.as_str(), None, None),
+        let (status, tournament, cause) = match &self {
+            AppError::UnknownTournament(slug) => (StatusCode::NOT_FOUND, slug.as_str(), None),
             AppError::UnknownBracket { tournament, .. } => {
-                (StatusCode::NOT_FOUND, tournament.as_str(), None, None)
+                (StatusCode::NOT_FOUND, tournament.as_str(), None)
             }
-            AppError::Upstream {
-                tournament,
-                sheet_id,
-                source,
-            } => (
+            AppError::Upstream { tournament, source } => (
                 StatusCode::BAD_GATEWAY,
                 tournament.as_str(),
-                Some(sheet_id.as_str()),
                 Some(format!("{source:#}")),
             ),
         };
         let cause = cause.as_deref();
         if status.is_server_error() {
-            tracing::error!(status = status.as_u16(), tournament, sheet_id, cause, error = %message, "request failed");
+            tracing::error!(status = status.as_u16(), tournament, cause, error = %message, "request failed");
         } else {
-            tracing::warn!(status = status.as_u16(), tournament, sheet_id, cause, error = %message, "request failed");
+            tracing::warn!(status = status.as_u16(), tournament, cause, error = %message, "request failed");
         }
         (status, Json(json!({ "error": message }))).into_response()
     }

@@ -35,11 +35,7 @@ impl SheetsClient {
     }
 
     pub async fn batch_get(&self, sheet_id: &str, ranges: &[String]) -> Result<BatchGetResponse> {
-        tracing::debug!(
-            sheet_id,
-            range_count = ranges.len(),
-            "fetching sheet values"
-        );
+        tracing::debug!(range_count = ranges.len(), "fetching sheet values");
         let token = self
             .auth
             .token(SCOPES)
@@ -60,6 +56,8 @@ impl SheetsClient {
             .bearer_auth(bearer)
             .send()
             .await
+            // The URL contains the sheet_id.
+            .map_err(reqwest::Error::without_url)
             .context("calling Sheets API")?;
 
         let status = resp.status();
@@ -74,9 +72,9 @@ impl SheetsClient {
         let body = resp
             .json::<BatchGetResponse>()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("decoding Sheets API response")?;
         tracing::debug!(
-            sheet_id,
             value_ranges = body.value_ranges.len(),
             "fetched sheet values"
         );

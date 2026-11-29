@@ -142,7 +142,6 @@ async fn fetch_brackets(
         .await
         .map_err(|source| AppError::Upstream {
             tournament: tournament.slug.clone(),
-            sheet_id: tournament.sheet_id.clone(),
             source,
         })?;
     Ok(parse_brackets(brackets, &response.value_ranges))
