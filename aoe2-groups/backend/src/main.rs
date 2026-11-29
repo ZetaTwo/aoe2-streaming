@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
 use tokio::net::TcpListener;
-use tracing_subscriber::{fmt, prelude::*, registry, EnvFilter};
+use tracing_subscriber::{EnvFilter, fmt, prelude::*, registry};
 
 mod config;
 mod error;
@@ -32,15 +32,9 @@ async fn main() -> Result<()> {
         )
         .init();
 
-    let tournaments_path = std::env::var_os("TOURNAMENTS_PATH")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("tournaments.toml"));
-    let config_path = std::env::var_os("CONFIG_PATH")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("config.toml"));
-    let sheet_ids_path = std::env::var_os("SHEET_IDS_PATH")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("sheet-ids.toml"));
+    let tournaments_path = env_path("TOURNAMENTS_PATH", "tournaments.toml");
+    let config_path = env_path("CONFIG_PATH", "config.toml");
+    let sheet_ids_path = env_path("SHEET_IDS_PATH", "sheet-ids.toml");
     tracing::info!(
         tournaments_path = %tournaments_path.display(),
         config_path = %config_path.display(),
@@ -75,6 +69,10 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+fn env_path(var: &str, default: &str) -> PathBuf {
+    std::env::var_os(var).map_or_else(|| PathBuf::from(default), PathBuf::from)
+}
+
 async fn shutdown_signal() {
     use tokio::signal;
     let ctrl_c = async {
@@ -90,7 +88,7 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     let terminate = std::future::pending::<()>();
     tokio::select! {
-        _ = ctrl_c => tracing::info!("received SIGINT, shutting down"),
-        _ = terminate => tracing::info!("received SIGTERM, shutting down"),
+        () = ctrl_c => tracing::info!("received SIGINT, shutting down"),
+        () = terminate => tracing::info!("received SIGTERM, shutting down"),
     }
 }

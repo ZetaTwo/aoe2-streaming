@@ -3,10 +3,10 @@ use std::{
     path::Path,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use figment::{
-    providers::{Env, Format, Toml},
     Figment,
+    providers::{Env, Format, Toml},
 };
 use serde::Deserialize;
 
@@ -122,7 +122,7 @@ impl Config {
         // have brackets configured.
         let sheet_ids = load_sheet_ids(sheet_ids_path)?;
 
-        validate(raw, sheet_ids)
+        validate(raw, &sheet_ids)
     }
 }
 
@@ -141,7 +141,7 @@ fn load_sheet_ids(path: &Path) -> Result<HashMap<String, String>> {
     Ok(raw.sheet_ids)
 }
 
-fn validate(raw: RawConfig, sheet_ids: HashMap<String, String>) -> Result<Config> {
+fn validate(raw: RawConfig, sheet_ids: &HashMap<String, String>) -> Result<Config> {
     let mut tournaments = Vec::with_capacity(raw.tournaments.len());
     let mut slugs = HashSet::new();
     let mut missing_ids = Vec::new();

@@ -1,11 +1,11 @@
 use std::time::Duration;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use hyper_util::client::legacy::connect::HttpConnector;
 use yup_oauth2::{
+    ApplicationDefaultCredentialsAuthenticator, ApplicationDefaultCredentialsFlowOpts,
     authenticator::{ApplicationDefaultCredentialsTypes, Authenticator},
     hyper_rustls::HttpsConnector,
-    ApplicationDefaultCredentialsAuthenticator, ApplicationDefaultCredentialsFlowOpts,
 };
 
 use crate::parse::BatchGetResponse;

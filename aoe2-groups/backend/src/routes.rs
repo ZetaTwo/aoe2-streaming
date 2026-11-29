@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use axum::{
+    Json, Router,
     extract::{Path, State},
     routing::get,
-    Json, Router,
 };
 use serde::Serialize;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnFailure, DefaultOnResponse, TraceLayer};
@@ -12,8 +12,8 @@ use tracing::Level;
 use crate::{
     config::{Bracket, Config, Tournament},
     error::AppError,
-    parse::{parse_brackets, BracketStanding},
-    sheets::{a1_range, SheetsClient},
+    parse::{BracketStanding, parse_brackets},
+    sheets::{SheetsClient, a1_range},
 };
 
 pub struct AppState {
