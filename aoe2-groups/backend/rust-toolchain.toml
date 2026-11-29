@@ -1,3 +1,5 @@
+# One toolchain for the pre-push checks, CI and the image build: a new clippy on `stable` in CI
+# otherwise fails pushes that passed locally. `just outdated` lists newer releases.
 [toolchain]
-channel = "stable"
+channel = "1.100.0"
 components = ["rustfmt", "clippy"]

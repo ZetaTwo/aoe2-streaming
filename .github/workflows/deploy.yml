@@ -35,7 +35,8 @@ jobs:
         working-directory: aoe2-groups/backend
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      # The one in rust-toolchain.toml, with its components.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: aoe2-groups/backend -> target
@@ -50,9 +51,8 @@ jobs:
         working-directory: aoe2-groups/backend
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # The one in rust-toolchain.toml, with its components.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: aoe2-groups/backend -> target
