@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs the static checks before every push. Enable once per clone with `just install-hooks`;
+# skip a single push with `git push --no-verify`.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "pre-push: note that the checks run on your working tree, which has uncommitted changes" >&2
+fi
+exec "$(git rev-parse --show-toplevel)/scripts/check.sh"

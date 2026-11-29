@@ -117,12 +117,14 @@ curl http://localhost:8080/api/tournaments/royal-tcc | jq # → {"brackets": …
 The frontend's dev server proxies `/api` to `http://localhost:8080`, see
 [../frontend/README.md](../frontend/README.md).
 
-`tests`:
+Tests and checks:
 ```sh
 cargo test           # unit tests, plus route tests that never call Sheets
-cargo clippy --all-targets --tests -- -D warnings
-cargo fmt --check
+just check           # from the repo root: fmt, clippy, cargo deny, and the frontend's checks
 ```
+
+`cargo deny`'s policy is in [deny.toml](deny.toml). `unwrap`, `expect` and
+`panic` are denied outside tests (Cargo.toml `[lints.clippy]`).
 
 ## Running in Docker
 

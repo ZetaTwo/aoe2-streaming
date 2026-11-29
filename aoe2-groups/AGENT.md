@@ -37,7 +37,10 @@ exercised. Load any bracket by path, e.g.
 
 ## Validation
 
-Run from `frontend/`:
+`just check` (from the repo root) runs every static check on the backend and
+frontend: formatting, lints, `cargo deny`, `pnpm audit` and the type check.
+It's what the pre-push hook and CI's `checks-*` jobs run. On top of that, run
+from `frontend/`:
 
 ```sh
 pnpm type-check    # vue-tsc

@@ -1,10 +1,11 @@
 name: deploy
 
-# Tests both aoe2-groups images on every push and PR. On main, builds and
-# pushes them, then triggers ZetaTwo/infrastructure's deploy, which rolls
-# staging (aoe2-groups.zetatwo.dev, behind the cluster's login gate) onto
-# the newest main-* tags. Production only updates on a vX.Y.Z tag push —
-# see release.yml.
+# Checks and tests both aoe2-groups images on every push and PR. On main,
+# once all of those pass, builds and pushes them, then triggers
+# ZetaTwo/infrastructure's deploy, which rolls staging
+# (aoe2-groups.zetatwo.dev, behind the cluster's login gate) onto the newest
+# main-* tags. Production only updates on a vX.Y.Z tag push — see
+# release.yml.
 on:
   push:
     branches:
@@ -42,10 +43,10 @@ jobs:
           workspaces: aoe2-groups/backend -> target
       - run: cargo test --locked
 
-  lint-backend:
+  # The static checks, one step each, in two jobs so neither waits for the
+  # other's toolchain. Keep in step with scripts/check.sh (the pre-push hook).
+  checks-backend:
     runs-on: ubuntu-latest
-    # NOTE: deliberately NOT a dependency of `build` — fmt/clippy noise must
-    # not block a fix from shipping.
     defaults:
       run:
         working-directory: aoe2-groups/backend
@@ -56,8 +57,40 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: aoe2-groups/backend -> target
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --tests -- -D warnings
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      # Cheapest first; clippy needs a build.
+      - name: cargo fmt
+        run: cargo fmt --check
+      - name: cargo deny
+        run: cargo deny --log-level error check
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  checks-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aoe2-groups/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install -g corepack && corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Cheapest first.
+      - name: oxfmt
+        run: pnpm exec oxfmt --check src/
+      - name: frontend audit
+        run: pnpm audit
+      - name: oxlint
+        run: pnpm exec oxlint .
+      - name: eslint
+        run: pnpm exec eslint .
+      - name: frontend type check
+        run: pnpm exec vue-tsc --build
 
   test-frontend:
     runs-on: ubuntu-latest
@@ -77,7 +110,7 @@ jobs:
       - run: pnpm build
 
   build:
-    needs: [test-backend, test-frontend]
+    needs: [checks-backend, checks-frontend, test-backend, test-frontend]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
