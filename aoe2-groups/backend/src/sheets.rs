@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::{anyhow, Context, Result};
 use hyper_util::client::legacy::connect::HttpConnector;
 use yup_oauth2::{
@@ -9,6 +11,10 @@ use yup_oauth2::{
 use crate::parse::BatchGetResponse;
 
 const SCOPES: &[&str] = &["https://www.googleapis.com/auth/spreadsheets.readonly"];
+
+/// Limits the Sheets API request from connect to end of body, so a stalled
+/// upstream fails as a 502 instead of holding the request open.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A1 notation for `range` on the tab named `sheet`. The name is always
 /// quoted, which requires doubling any `'` in it.
@@ -35,6 +41,7 @@ impl SheetsClient {
                 .context("building service-account authenticator")?,
         };
         let http = reqwest::Client::builder()
+            .timeout(REQUEST_TIMEOUT)
             .build()
             .context("building reqwest client")?;
         Ok(Self { auth, http })
