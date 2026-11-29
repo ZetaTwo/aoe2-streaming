@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::Bracket;
+use crate::config::{Bracket, MAX_GROUPS};
 
 #[derive(Debug, Deserialize)]
 pub struct BatchGetResponse {
@@ -39,12 +39,15 @@ pub struct BracketStanding {
 
 /// Parses `value_ranges` as the group ranges of `brackets`, in order: the
 /// ranges of the first bracket, then those of the second, and so on.
+/// Returns one standing per bracket.
 pub fn parse_brackets(brackets: &[Bracket], value_ranges: &[ValueRange]) -> Vec<BracketStanding> {
     let mut out = Vec::with_capacity(brackets.len());
     let mut range_idx = 0usize;
     for bracket in brackets {
         let mut groups = Vec::new();
-        let mut group_letter = 0u8;
+        // Config validation caps group_ranges at MAX_GROUPS, so this never
+        // runs out of letters.
+        let mut letters = ('A'..).take(MAX_GROUPS);
         for _ in &bracket.group_ranges {
             if range_idx >= value_ranges.len() {
                 break;
@@ -56,10 +59,9 @@ pub fn parse_brackets(brackets: &[Bracket], value_ranges: &[ValueRange]) -> Vec<
             if vr.values.is_empty() {
                 continue;
             }
-            let name = format!("Group {}", (b'A' + group_letter) as char);
-            group_letter += 1;
+            let letter = letters.next().expect("at most MAX_GROUPS group ranges");
             groups.push(GroupStanding {
-                name,
+                name: format!("Group {letter}"),
                 players: parse_group(&vr.values),
             });
         }
@@ -82,7 +84,8 @@ fn parse_group(rows: &[Vec<serde_json::Value>]) -> Vec<PlayerStanding> {
         if name.is_empty() || lower == "name" || lower == "player" {
             continue;
         }
-        let rank = cell_as_u32(row.first()).unwrap_or_else(|| players.len() as u32 + 1);
+        let rank = cell_as_u32(row.first())
+            .unwrap_or_else(|| u32::try_from(players.len() + 1).unwrap_or(u32::MAX));
         let sets_won = cell_as_u32(row.get(4)).unwrap_or(0);
         let sets_lost = cell_as_u32(row.get(6)).unwrap_or(0);
         let maps_won = cell_as_u32(row.get(7)).unwrap_or(0);

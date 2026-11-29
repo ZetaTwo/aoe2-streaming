@@ -50,6 +50,9 @@ pub struct Bracket {
     pub group_ranges: Vec<String>,
 }
 
+/// Groups are labelled A–Z.
+pub const MAX_GROUPS: usize = 26;
+
 /// The frontend's route for a tournament's all-brackets overlay
 /// (`/<slug>/all`), so no bracket may have this name.
 const RESERVED_BRACKET_NAME: &str = "all";
@@ -165,6 +168,13 @@ fn validate(raw: RawConfig, sheet_ids: HashMap<String, String>) -> Result<Config
                 return Err(anyhow!(
                     "tournament '{}' has a bracket named '{RESERVED_BRACKET_NAME}', which is reserved",
                     t.slug
+                ));
+            }
+            if b.group_ranges.len() > MAX_GROUPS {
+                return Err(anyhow!(
+                    "tournament '{}' bracket '{}' has more than {MAX_GROUPS} groups",
+                    t.slug,
+                    b.name
                 ));
             }
             if !bracket_names.insert(b.name.as_str()) {
@@ -497,6 +507,15 @@ name = "A"
             "[[tournaments]]\nslug = \"x\"\nname = \"X\"\n[[tournaments.brackets]]\nname = \"all\"\ngroup_ranges = [\"G4:P9\"]\n",
         );
         assert!(err.contains("reserved"), "{err}");
+    }
+
+    #[test]
+    fn rejects_more_than_26_groups() {
+        let ranges = vec!["\"G4:P9\""; 27].join(", ");
+        let err = load_error(&format!(
+            "[[tournaments]]\nslug = \"x\"\nname = \"X\"\n[[tournaments.brackets]]\nname = \"A\"\ngroup_ranges = [{ranges}]\n"
+        ));
+        assert!(err.contains("more than 26 groups"), "{err}");
     }
 
     #[test]

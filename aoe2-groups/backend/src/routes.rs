@@ -104,9 +104,12 @@ async fn get_bracket(
             tournament: slug.clone(),
             bracket: bracket.clone(),
         })?;
-    let mut brackets = fetch_brackets(&state, tournament, std::slice::from_ref(config)).await?;
-    // parse_brackets returns exactly one entry per bracket passed in.
-    Ok(Json(brackets.remove(0)))
+    let standing = fetch_brackets(&state, tournament, std::slice::from_ref(config))
+        .await?
+        .into_iter()
+        .next()
+        .expect("parse_brackets returns one standing per bracket");
+    Ok(Json(standing))
 }
 
 fn find_tournament<'a>(state: &'a AppState, slug: &str) -> Result<&'a Tournament, AppError> {
