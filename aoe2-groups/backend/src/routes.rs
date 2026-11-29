@@ -145,3 +145,113 @@ async fn fetch_brackets(
         })?;
     Ok(parse_brackets(brackets, &response.value_ranges))
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::config::ServerConfig;
+
+    /// A real tournament (whose Sheets paths these tests never hit) and a
+    /// placeholder, which is served without calling Sheets.
+    async fn app() -> Router {
+        // Ignored: fails only if another test already installed it.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let config = Config {
+            server: ServerConfig {
+                bind_addr: "127.0.0.1".into(),
+                port: 0,
+            },
+            tournaments: vec![
+                Tournament {
+                    slug: "real".into(),
+                    name: "Real".into(),
+                    sheet_id: "unused".into(),
+                    brackets: vec![Bracket {
+                        name: "Pikemen".into(),
+                        group_ranges: vec!["G4:P9".into()],
+                    }],
+                },
+                Tournament {
+                    slug: "placeholder".into(),
+                    name: "Placeholder".into(),
+                    sheet_id: String::new(),
+                    brackets: vec![],
+                },
+            ],
+        };
+        // Building the client makes no network calls.
+        let sheets = SheetsClient::new().await.expect("build Sheets client");
+        router(Arc::new(AppState { config, sheets }))
+    }
+
+    async fn get(path: &str) -> (StatusCode, Vec<u8>) {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        let response = app().await.oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, body.to_vec())
+    }
+
+    async fn get_json(path: &str) -> (StatusCode, Value) {
+        let (status, body) = get(path).await;
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn healthz_returns_ok() {
+        assert_eq!(get("/api/healthz").await, (StatusCode::OK, b"OK".to_vec()));
+    }
+
+    #[tokio::test]
+    async fn lists_tournaments_in_config_order() {
+        let (status, body) = get_json("/api/tournaments").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({ "tournaments": [
+                { "slug": "real", "name": "Real", "brackets": ["Pikemen"] },
+                { "slug": "placeholder", "name": "Placeholder", "brackets": [] },
+            ]})
+        );
+    }
+
+    #[tokio::test]
+    async fn placeholder_tournament_returns_no_brackets() {
+        let (status, body) = get_json("/api/tournaments/placeholder").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, json!({ "brackets": [] }));
+    }
+
+    #[tokio::test]
+    async fn unknown_tournament_is_404() {
+        let (status, body) = get_json("/api/tournaments/nope").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({ "error": "tournament 'nope' not found" }));
+    }
+
+    #[tokio::test]
+    async fn unknown_bracket_is_404() {
+        let (status, body) = get_json("/api/tournaments/real/brackets/Nope").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            body,
+            json!({ "error": "bracket 'Nope' not found in tournament 'real'" })
+        );
+    }
+
+    #[tokio::test]
+    async fn paths_outside_api_are_404() {
+        let (status, _) = get("/tournaments").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}

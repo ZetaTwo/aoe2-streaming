@@ -119,7 +119,7 @@ The frontend's dev server proxies `/api` to `http://localhost:8080`, see
 
 `tests`:
 ```sh
-cargo test           # parse + config unit tests
+cargo test           # unit tests, plus route tests that never call Sheets
 cargo clippy --all-targets --tests -- -D warnings
 cargo fmt --check
 ```
