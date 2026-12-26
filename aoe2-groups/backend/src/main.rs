@@ -16,7 +16,10 @@ use crate::{config::Config, routes::AppState, sheets::SheetsClient};
 async fn main() -> Result<()> {
     // rustls 0.23 may have multiple CryptoProviders compiled in (ring + aws-lc-rs)
     // through transitive deps. Pin one before any TLS handshake happens.
-    rustls::crypto::ring::default_provider()
+    // Deprecated only for lacking post-quantum key exchange.
+    #[expect(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    provider
         .install_default()
         .map_err(|_| anyhow!("a rustls CryptoProvider was already installed"))?;
 

@@ -177,6 +177,7 @@ mod tests {
     /// placeholder, which is served without calling Sheets.
     async fn app() -> Router {
         // Ignored: fails only if another test already installed it.
+        #[expect(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let config = Config {
             server: ServerConfig {
