@@ -3,7 +3,7 @@
 # dependency policy and the frontend type check. Fix formatting with `cargo fmt` (in
 # aoe2-groups/backend/) and `pnpm format` (in aoe2-groups/frontend/).
 # CI's `checks-backend` and `checks-frontend` jobs run the same steps one by one
-# (.github/workflows/deploy.yml): keep them in step. Run by the pre-push hook and `just check`.
+# (.github/workflows/ci.yml): keep them in step. Run by the pre-push hook and `just check`.
 # Stops at the first failure.
 set -eu
 cd "$(dirname "$0")/../aoe2-groups"

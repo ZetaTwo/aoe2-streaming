@@ -129,14 +129,15 @@ just check           # from the repo root: fmt, clippy, cargo deny, and the fron
 ## Running in Docker
 
 ```sh
-make                  # builds the image
-make test             # runs it with the local config files and ./service-account.json mounted
+just image-backend    # builds the image
+just run-backend      # runs it with the local config files and ./service-account.json mounted
 ```
 
 ## Deployment
 
-The [deploy workflow](../../.github/workflows/deploy.yml) builds the
-backend and frontend images, pushes them to GHCR and triggers the
+[CI](../../.github/workflows/ci.yml) builds the binary and the site, and
+the [deploy workflow](../../.github/workflows/deploy.yml) packages them as
+the backend and frontend images, pushes them to GHCR and triggers the
 `infrastructure` repo's deploy, which rolls them out via Flux. Every push
 to `main` deploys to staging (`aoe2-groups.zetatwo.dev`, behind the login
 gate); production (`aoe2-groups.zeta-two.com`) only updates on a `vX.Y.Z`

@@ -1,5 +1,7 @@
 # Age of Empires 2 - Streaming Utilities
 
+[![CI](https://github.com/ZetaTwo/aoe2-streaming/actions/workflows/ci.yml/badge.svg)](https://github.com/ZetaTwo/aoe2-streaming/actions/workflows/ci.yml)
+
 This repository contains various things that are useful if you want to stream Age of Empires 2 matches.
 
 - [Streaming Overlay for Map and Civ Drafts](aoe2cm-obs)

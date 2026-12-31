@@ -1,0 +1,149 @@
+# Checks and tests aoe2-groups on every pull request and push to main, and once a month so breakage
+# from the outside (runner, tools) shows up. Main and monthly runs also build the release binary.
+# Pushes to main then call deploy.yml, the only part that may write anything.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'aoe2-groups/backend/**'
+      - 'aoe2-groups/frontend/**'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'aoe2-groups/backend/**'
+      - 'aoe2-groups/frontend/**'
+      - '.github/workflows/**'
+  schedule:
+    - cron: "17 4 15 * *"
+  workflow_dispatch:
+
+# Per event, so a monthly run never cancels a push to main.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aoe2-groups/backend
+    steps:
+      - uses: actions/checkout@v7
+      # The one in rust-toolchain.toml, with its components.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: aoe2-groups/backend -> target
+      - run: cargo test --locked
+
+  # The static checks, one step each, in two jobs so neither waits for the
+  # other's toolchain. Keep in step with scripts/check.sh (the pre-push hook).
+  checks-backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aoe2-groups/backend
+    steps:
+      - uses: actions/checkout@v7
+      # The one in rust-toolchain.toml, with its components.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: aoe2-groups/backend -> target
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      # Cheapest first; clippy needs a build.
+      - name: cargo fmt
+        run: cargo fmt --check
+      - name: cargo deny
+        run: cargo deny --log-level error check
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  checks-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aoe2-groups/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install -g corepack && corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Cheapest first.
+      - name: oxfmt
+        run: pnpm exec oxfmt --check src/
+      - name: frontend audit
+        run: pnpm audit
+      - name: oxlint
+        run: pnpm exec oxlint .
+      - name: eslint
+        run: pnpm exec eslint .
+      - name: frontend type check
+        run: pnpm exec vue-tsc --build
+
+  test-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aoe2-groups/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # Corepack provides the pnpm pinned in package.json, as in the Dockerfile.
+      - run: npm install -g corepack && corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:unit run
+      # vue-tsc type check + production build.
+      - run: pnpm build
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: frontend
+          path: aoe2-groups/frontend/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # The binary deploy.yml ships. Pinned to Ubuntu 24.04 so its glibc (2.39) is no newer than the
+  # image's Debian trixie (2.41).
+  build-backend:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: aoe2-groups/backend
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: aoe2-groups/backend -> target
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backend
+          path: aoe2-groups/backend/target/release/aoe2-groups-backend
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: [checks-backend, checks-frontend, test-backend, test-frontend, build-backend]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml
+    secrets:
+      DEPLOY_APP_CLIENT_ID: ${{ secrets.DEPLOY_APP_CLIENT_ID }}
+      DEPLOY_APP_PRIVATE_KEY: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}

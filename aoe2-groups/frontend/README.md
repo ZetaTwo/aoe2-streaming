@@ -7,7 +7,7 @@ bracket list at `/<tournament>`) and the standings overlay
 setup instructions, and the CSS customization classes. See
 [CONTRIBUTE.md](CONTRIBUTE.md) for IDE setup and tooling recommendations.
 
-In the cluster it's built into a Caddy image ([Dockerfile](Dockerfile),
+In the cluster it's packaged in a Caddy image ([Dockerfile](Dockerfile),
 [Caddyfile](Caddyfile)) that serves `index.html` for every path that isn't
 a file, so the client-side routes work when opened directly. The API is
 same-origin under `/api`.
