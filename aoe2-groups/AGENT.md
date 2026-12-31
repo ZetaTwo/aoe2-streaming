@@ -12,8 +12,6 @@ plus index pages for picking a tournament and bracket. See
   the local dev-data setup (real backend vs. `VITE_USE_MOCK_DATA`).
 - [backend/](backend/) — Rust/Axum service under `/api` that fetches
   standings from Google Sheets. See [backend/README.md](backend/README.md).
-- [terraform/](terraform/) — runtime service account for the deployed backend. See
-  [terraform/README.md](terraform/README.md).
 
 Frontend and backend are independent: for CSS/layout/markup work you almost
 never need the backend running — use mock data instead (below).

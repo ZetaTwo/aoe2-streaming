@@ -65,14 +65,14 @@ startup:
 The IDs are kept out of git because the upstream tournament sheets are
 configured with "edit with link" sharing: knowing an ID is enough to
 vandalize the data. The runtime SA is added to each sheet as Viewer
-separately (see [../terraform/README.md](../terraform/README.md)).
+separately (see [Google service account](#google-service-account)).
 
 Adding or editing a tournament (all in the `infrastructure` repo, except
 step 3):
 1. Edit `k8s/aoe2-groups/base/tournaments.toml`. New tournaments go at the
    top, since the index page lists them in file order.
 2. Add `slug = "<sheet_id>"` to both vaulted files, then
-   `make ansible-apply TAGS=aoe2_groups`:
+   `just ansible-apply aoe2_groups`:
    ```sh
    ansible-vault edit ansible/roles/aoe2_groups/files/production/sheet-ids.toml \
      --vault-password-file ansible/.vault_pass
@@ -142,9 +142,41 @@ the backend and frontend images, pushes them to GHCR and triggers the
 to `main` deploys to staging (`aoe2-groups.zetatwo.dev`, behind the login
 gate); production (`aoe2-groups.zeta-two.com`) only updates on a `vX.Y.Z`
 tag push (see [release.yml](../../.github/workflows/release.yml)). The k8s
-manifests live in `infrastructure`'s `k8s/aoe2-groups/`; the runtime
-service account is managed by Terraform here, see
-[../terraform/README.md](../terraform/README.md).
+manifests live in `infrastructure`'s `k8s/aoe2-groups/`.
+
+## Google service account
+
+Staging and production read the sheets as
+`groups-proxy@aoe2-streaming.iam.gserviceaccount.com`, with a key from the
+`aoe2-groups-secrets` k8s Secret. Don't delete the account: the running
+backends depend on it. It has no IAM roles; its only access is the sheets
+shared with it.
+
+- **New tournament sheet**: open it, click **Share** and add the address as
+  Viewer.
+- **Rotate the key**:
+  1. Create a new key, encrypt it for both environments and apply it, as in
+     `infrastructure`'s `docs/app-setup.md`, "One-time aoe2-groups secrets
+     bootstrap" (leave `sheet-ids.toml` as it is).
+  2. Restart the backends, so they read the new Secret:
+     ```sh
+     k3s kubectl rollout restart -n aoe2-groups-staging deploy/aoe2-groups-backend
+     k3s kubectl rollout restart -n aoe2-groups deploy/aoe2-groups-backend
+     ```
+  3. Once both show standings, delete the old key:
+     ```sh
+     sa=groups-proxy@aoe2-streaming.iam.gserviceaccount.com
+     gcloud iam service-accounts keys list --iam-account=$sa --managed-by=user
+     gcloud iam service-accounts keys delete <old key id> --iam-account=$sa
+     ```
+- **Create it from scratch**, e.g. in a new Google Cloud project. Then create
+  a key as above and share every sheet with the new address:
+  ```sh
+  gcloud services enable sheets.googleapis.com --project=aoe2-streaming
+  gcloud iam service-accounts create groups-proxy --project=aoe2-streaming \
+    --display-name="aoe2 groups proxy runtime" \
+    --description="Runtime identity for the aoe2-groups-proxy app (Sheets API access)"
+  ```
 
 ## Environment variables
 
