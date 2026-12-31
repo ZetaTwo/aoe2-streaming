@@ -29,7 +29,7 @@ image-backend tag="aoe2-groups-backend:local":
 
 # Run the local backend image with the local config files and service-account key in aoe2-groups/backend, to check the Sheets API calls against real tournament sheets.
 run-backend tag="aoe2-groups-backend:local":
-    docker run --rm -it \
+    docker run --rm -it --user 0 \
         -v "$PWD/aoe2-groups/backend/tournaments.toml:/etc/aoe2-groups/config/tournaments.toml:ro" \
         -v "$PWD/aoe2-groups/backend/sheet-ids.toml:/etc/aoe2-groups/secrets/sheet-ids.toml:ro" \
         -v "$PWD/aoe2-groups/backend/service-account.json:/etc/aoe2-groups/secrets/service-account.json:ro" \

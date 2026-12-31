@@ -116,7 +116,7 @@ jobs:
           retention-days: 7
 
   # The binary deploy.yml ships. Pinned to Ubuntu 24.04 so its glibc (2.39) is no newer than the
-  # image's Debian trixie (2.41).
+  # image's Debian 13 (2.41).
   build-backend:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04

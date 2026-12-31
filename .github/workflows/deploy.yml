@@ -30,12 +30,12 @@ jobs:
             context: image
             artifact-path: image
             # It has no --help; without its config it stops right after this message.
-            check: aoe2-groups-backend 2>&1 | grep -q 'loading configuration'
+            check: docker run --rm "$IMAGE:$GITHUB_SHA" 2>&1 | grep -q 'loading configuration'
           - component: frontend
             dockerfile: aoe2-groups/frontend/Dockerfile
             context: aoe2-groups/frontend
             artifact-path: aoe2-groups/frontend/dist
-            check: test -f /srv/index.html && caddy validate --config /etc/caddy/Caddyfile
+            check: docker run --rm "$IMAGE:$GITHUB_SHA" sh -c 'test -f /srv/index.html && caddy validate --config /etc/caddy/Caddyfile'
     env:
       IMAGE: ghcr.io/zetatwo/aoe2-groups-${{ matrix.component }}
       DOCKERFILE: ${{ matrix.dockerfile }}
@@ -62,7 +62,7 @@ jobs:
           fi
           main_tag="$IMAGE:main-$(git log -1 --format=%ct)-$GITHUB_SHA"
           docker build --file "$DOCKERFILE" "$CONTEXT" --tag "$IMAGE:$GITHUB_SHA" --tag "$main_tag"
-          docker run --rm --entrypoint sh "$IMAGE:$GITHUB_SHA" -c "$CHECK"
+          bash -c "$CHECK"
           docker push "$main_tag"
           docker push "$IMAGE:$GITHUB_SHA"
 
