@@ -2,7 +2,7 @@
 # Every static check on aoe2-groups, without running the test suites: formatting, lints,
 # dependency policy and the frontend type check. Fix formatting with `cargo fmt` (in
 # aoe2-groups/backend/) and `pnpm format` (in aoe2-groups/frontend/).
-# CI's `checks-backend` and `checks-frontend` jobs run the same steps one by one
+# CI's `checks-backend`, `checks-frontend` and `audit` jobs run the same steps one by one
 # (.github/workflows/ci.yml): keep them in step. Run by the pre-push hook and `just check`.
 # Stops at the first failure.
 set -eu

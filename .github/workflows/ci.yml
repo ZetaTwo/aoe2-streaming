@@ -63,7 +63,7 @@ jobs:
       - name: cargo fmt
         run: cargo fmt --check
       - name: cargo deny
-        run: cargo deny --log-level error check
+        run: cargo deny --log-level error check bans licenses sources
       - name: cargo clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
@@ -82,8 +82,6 @@ jobs:
       # Cheapest first.
       - name: oxfmt
         run: pnpm exec oxfmt --check src/
-      - name: frontend audit
-        run: pnpm audit
       - name: oxlint
         run: pnpm exec oxlint .
       - name: eslint
@@ -136,6 +134,25 @@ jobs:
           path: aoe2-groups/backend/target/release/aoe2-groups-backend
           if-no-files-found: error
           retention-days: 7
+
+  # Known vulnerabilities in the dependencies. Not needed by `deploy`: a new advisory mustn't hold up an
+  # unrelated fix.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      # Exceptions: deny.toml.
+      - run: cargo deny --log-level error check advisories
+        working-directory: aoe2-groups/backend
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install -g corepack && corepack enable
+      - run: pnpm audit
+        working-directory: aoe2-groups/frontend
 
   deploy:
     if: github.event_name == 'push'
