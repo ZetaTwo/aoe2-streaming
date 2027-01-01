@@ -42,3 +42,13 @@ updates:
     groups:
       minor-patch:
         update-types: [minor, patch]
+  - package-ecosystem: uv
+    directories:
+      - "/cade-hooking"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      minor-patch:
+        update-types: [minor, patch]

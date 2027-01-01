@@ -1,6 +1,7 @@
-# Checks and tests aoe2-groups on every pull request and push to main, and once a month so breakage
-# from the outside (runner, tools) shows up. Main and monthly runs also build the release binary.
-# Pushes to main then call deploy.yml, the only part that may write anything.
+# Checks and tests aoe2-groups, and that cade-hooking installs, on every pull request and push to
+# main, and once a month so breakage from the outside (runner, tools) shows up. Main and monthly runs
+# also build the release binary. Pushes to main then call deploy.yml, the only part that may write
+# anything.
 name: CI
 
 on:
@@ -9,11 +10,13 @@ on:
     paths:
       - 'aoe2-groups/backend/**'
       - 'aoe2-groups/frontend/**'
+      - 'cade-hooking/**'
       - '.github/workflows/**'
   pull_request:
     paths:
       - 'aoe2-groups/backend/**'
       - 'aoe2-groups/frontend/**'
+      - 'cade-hooking/**'
       - '.github/workflows/**'
   schedule:
     - cron: "17 4 15 * *"
@@ -135,6 +138,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The dependencies still install and import. Not needed by `deploy`, which doesn't ship it.
+  cade-hooking:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cade-hooking
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv run --locked python -c 'import frida, psutil'
+
   # Known vulnerabilities in the dependencies. Not needed by `deploy`: a new advisory mustn't hold up an
   # unrelated fix.
   audit:
@@ -153,6 +167,9 @@ jobs:
       - run: npm install -g corepack && corepack enable
       - run: pnpm audit
         working-directory: aoe2-groups/frontend
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv audit --preview-features audit-command --locked
+        working-directory: cade-hooking
 
   deploy:
     if: github.event_name == 'push'

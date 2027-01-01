@@ -6,6 +6,5 @@ The events are handled in the `on_message` function in the Python script. This i
 
 Usage:
 ```
-python -m pip install -r requirements.txt
-python hook-ca.py
+uv run hook-ca.py
 ```
